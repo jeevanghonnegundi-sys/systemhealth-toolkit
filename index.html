@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>System Health Toolkit</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; padding: 24px; background: #0f172a; color: #f8fafc; }
+    .container { max-width: 720px; margin: 0 auto; }
+    h1 { margin-bottom: 6px; font-size: 1.8rem; }
+    p.subtitle { color: #94a3b8; margin-top: 0; margin-bottom: 24px; }
+    .tabs { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+    .tab {
+      padding: 10px 16px; border: 1px solid #334155; border-radius: 8px;
+      background: #1e293b; color: #e2e8f0; cursor: pointer; font-weight: 500;
+    }
+    .tab.active { background: #3b82f6; border-color: #3b82f6; color: #fff; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 20px; }
+    .progress-wrap { background: #0f172a; border-radius: 999px; height: 10px; margin-bottom: 18px; overflow: hidden; }
+    .progress-bar { height: 100%; width: 0%; background: #22c55e; transition: width 0.2s ease; }
+    .step {
+      display: flex; align-items: flex-start; gap: 12px; padding: 12px 0;
+      border-bottom: 1px solid #334155;
+    }
+    .step:last-child { border-bottom: none; }
+    .step input[type="checkbox"] { width: 18px; height: 18px; margin-top: 3px; cursor: pointer; }
+    .step-title { font-weight: 600; margin-bottom: 4px; }
+    .step-desc { font-size: 0.9rem; color: #94a3b8; }
+    code {
+      display: inline-block; margin-top: 6px; padding: 4px 8px; border-radius: 6px;
+      background: #0f172a; color: #38bdf8; cursor: pointer; font-size: 0.85rem;
+    }
+    code:hover { background: #020617; }
+    .actions { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; }
+    .reset-btn {
+      padding: 8px 14px; background: #ef4444; color: #fff; border: none;
+      border-radius: 8px; cursor: pointer; font-weight: 500;
+    }
+    .toast { color: #22c55e; font-size: 0.85rem; opacity: 0; transition: opacity 0.2s; }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>System Health Toolkit</h1>
+    <p class="subtitle">Interactive troubleshooting checklist for common Windows & network issues.</p>
+
+    <div class="tabs">
+      <button class="tab active" onclick="loadCategory('slow')">Slow PC</button>
+      <button class="tab" onclick="loadCategory('network')">No Internet</button>
+      <button class="tab" onclick="loadCategory('display')">Audio & Display</button>
+    </div>
+
+    <div class="card">
+      <div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
+      <div id="checklist"></div>
+      <div class="actions">
+        <span class="toast" id="toast">Copied to clipboard!</span>
+        <button class="reset-btn" onclick="resetChecks()">Reset Checklist</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const data = {
+      slow: [
+        { title: "Check Task Manager", desc: "Press Ctrl + Shift + Esc and check CPU, Memory, and Disk usage." },
+        { title: "Disable unnecessary startup apps", desc: "Open Task Manager → Startup apps and disable heavy unused programs." },
+        { title: "Clear temporary files", desc: "Run this command in Windows Run (Win + R):", cmd: "cleanmgr" },
+        { title: "Scan system files", desc: "Run in Command Prompt (Admin):", cmd: "sfc /scannow" },
+        { title: "Restart the system", desc: "Use Restart (not Shut down) to fully clear memory and pending updates." }
+      ],
+      network: [
+        { title: "Check physical connection / Airplane mode", desc: "Confirm Wi-Fi is ON or the Ethernet cable is firmly plugged in." },
+        { title: "Flush DNS cache", desc: "Run in Command Prompt:", cmd: "ipconfig /flushdns" },
+        { title: "Renew IP address", desc: "Run these commands in Command Prompt:", cmd: "ipconfig /release && ipconfig /renew" },
+        { title: "Test basic connectivity", desc: "Ping a public DNS server to check internet access:", cmd: "ping 8.8.8.8" },
+        { title: "Restart router or modem", desc: "Power off for 30 seconds, then turn back on." }
+      ],
+      display: [
+        { title: "Verify output device", desc: "Click the speaker icon on the taskbar and confirm the right output is selected." },
+        { title: "Restart graphics driver", desc: "Press Win + Ctrl + Shift + B to reset the display driver instantly." },
+        { title: "Check cable / HDMI connection", desc: "Unplug and reconnect display or audio cables securely." },
+        { title: "Update drivers in Device Manager", desc: "Run this command to open Device Manager:", cmd: "devmgmt.msc" }
+      ]
+    };
+
+    let currentCategory = 'slow';
+
+    function loadCategory(cat) {
+      currentCategory = cat;
+      document.querySelectorAll('.tab').forEach(btn => btn.classList.remove('active'));
+      event.target.classList.add('active');
+      render();
+    }
+
+    function render() {
+      const container = document.getElementById('checklist');
+      container.innerHTML = '';
+      data[currentCategory].forEach((item, idx) => {
+        const div = document.createElement('div');
+        div.className = 'step';
+        div.innerHTML = `
+          <input type="checkbox" id="step-${idx}" onchange="updateProgress()" />
+          <div>
+            <div class="step-title">${item.title}</div>
+            <div class="step-desc">${item.desc}</div>
+            ${item.cmd ? `<code onclick="copyCmd('${item.cmd}')">${item.cmd}</code>` : ''}
+          </div>
+        `;
+        container.appendChild(div);
+      });
+      updateProgress();
+    }
+
+    function updateProgress() {
+      const checks = document.querySelectorAll('#checklist input[type="checkbox"]');
+      const checked = Array.from(checks).filter(c => c.checked).length;
+      const pct = checks.length ? (checked / checks.length) * 100 : 0;
+      document.getElementById('progressBar').style.width = pct + '%';
+    }
+
+    function resetChecks() {
+      document.querySelectorAll('#checklist input[type="checkbox"]').forEach(c => c.checked = false);
+      updateProgress();
+    }
+
+    function copyCmd(text) {
+      navigator.clipboard.writeText(text);
+      const toast = document.getElementById('toast');
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 1500);
+    }
+
+    render();
+  </script>
+</body>
+</html>
